@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: priceanalyser-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: priceanalyser
+      POSTGRES_USER: priceanalyser
+      POSTGRES_PASSWORD: priceanalyser
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U priceanalyser -d priceanalyser"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: priceanalyser-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/priceanalyser
+      SPRING_DATASOURCE_USERNAME: priceanalyser
+      SPRING_DATASOURCE_PASSWORD: priceanalyser
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      SPRING_FLYWAY_ENABLED: "true"
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:
