@@ -21,6 +21,7 @@ public class MonitoredProduct {
     private String name;
     @Column(columnDefinition = "TEXT")
     private String url;
+    @Column(columnDefinition = "TEXT")
     private String cssSelector;
     private BigDecimal currentPrice;
     private LocalDateTime lastUpdate;
