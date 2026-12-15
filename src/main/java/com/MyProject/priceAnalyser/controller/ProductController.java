@@ -1,11 +1,13 @@
 package com.MyProject.priceAnalyser.controller;
 
 import com.MyProject.priceAnalyser.DTOs.MonitoredProductDTO;
+import com.MyProject.priceAnalyser.DTOs.PriceAnalysisDTO;
 import com.MyProject.priceAnalyser.DTOs.PriceHistoryDTO;
 import com.MyProject.priceAnalyser.DTOs.ProductDetailDTO;
 import com.MyProject.priceAnalyser.model.MonitoredProduct;
 import com.MyProject.priceAnalyser.repository.MonitoredProductRepository;
 import com.MyProject.priceAnalyser.repository.PriceHistoryRepository;
+import com.MyProject.priceAnalyser.service.PriceAnalysisService;
 import com.MyProject.priceAnalyser.service.PriceScraperService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -24,13 +26,16 @@ public class ProductController {
     private final MonitoredProductRepository repository;
     private final PriceHistoryRepository historyRepository;
     private final PriceScraperService scraperService;
+    private final PriceAnalysisService analysisService;
 
     public ProductController(MonitoredProductRepository repository,
                              PriceHistoryRepository historyRepository,
-                             PriceScraperService scraperService) {
+                             PriceScraperService scraperService,
+                             PriceAnalysisService analysisService) {
         this.repository = repository;
         this.historyRepository = historyRepository;
         this.scraperService = scraperService;
+        this.analysisService = analysisService;
     }
 
     @Transactional
@@ -88,4 +93,11 @@ public class ProductController {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
     }
+
+    @GetMapping("/{id}/analysis")
+    public ResponseEntity<PriceAnalysisDTO> analyze(@PathVariable Long id) {
+        var product = findProductOrThrow(id);
+        return ResponseEntity.ok(analysisService.analyze(product));
+    }
+
 }

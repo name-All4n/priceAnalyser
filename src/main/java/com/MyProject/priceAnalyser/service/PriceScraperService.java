@@ -55,7 +55,10 @@ public class PriceScraperService {
             throw new IllegalStateException("Elemento não encontrado para o seletor CSS: " + cssSelector);
         }
 
-        return parsePrice(element.text());
+        String rawPrice = "meta".equalsIgnoreCase(element.tagName())
+                ? element.attr("content")
+                : element.text();
+        return parsePrice(rawPrice);
     }
 
     private BigDecimal parsePrice(String rawText) {
