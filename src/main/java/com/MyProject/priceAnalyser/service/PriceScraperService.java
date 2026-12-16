@@ -8,9 +8,12 @@ import com.MyProject.priceAnalyser.repository.PriceHistoryRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.jsoup.nodes.Element;
+import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -22,11 +25,16 @@ public class PriceScraperService {
 
     private final MonitoredProductRepository productRepository;
     private final PriceHistoryRepository historyRepository;
+    private final RestClient restClient;
 
     public PriceScraperService(MonitoredProductRepository productRepository,
-                               PriceHistoryRepository historyRepository) {
+                               PriceHistoryRepository historyRepository,
+                               @Value("${scraper.playwright.url:http://localhost:8000}") String playwrightServiceUrl) {
         this.productRepository = productRepository;
         this.historyRepository = historyRepository;
+        this.restClient = RestClient.builder()
+                .baseUrl(playwrightServiceUrl)
+                .build();
     }
 
     @Transactional
@@ -45,8 +53,18 @@ public class PriceScraperService {
     }
 
     public BigDecimal fetchPrice(String url, String cssSelector) throws IOException {
+        try {
+            return fetchPriceWithJsoup(url, cssSelector);
+        } catch (IOException | RuntimeException jsoupError) {
+            log.warn("Jsoup falhou para {} ({}). Tentando fallback com Playwright...", url, jsoupError.getMessage());
+            return fetchPriceWithPlaywright(url, cssSelector);
+        }
+    }
+
+    private BigDecimal fetchPriceWithJsoup(String url, String cssSelector) throws IOException {
         Document doc = Jsoup.connect(url)
                 .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                .header("Accept-Language", "pt-BR,pt;q=0.9")
                 .timeout(10_000)
                 .get();
 
@@ -60,6 +78,23 @@ public class PriceScraperService {
                 : element.text();
         return parsePrice(rawPrice);
     }
+
+    private BigDecimal fetchPriceWithPlaywright(String url, String cssSelector) {
+        PlaywrightResponse response = restClient.post()
+                .uri("/scrape")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new PlaywrightRequest(url, cssSelector))
+                .retrieve()
+                .body(PlaywrightResponse.class);
+
+        if (response == null || response.rawPrice() == null || response.rawPrice().isBlank()) {
+            throw new IllegalStateException("Serviço Playwright retornou resposta vazia para: " + url);
+        }
+        return parsePrice(response.rawPrice());
+    }
+
+    private record PlaywrightRequest(String url, String cssSelector) {}
+    private record PlaywrightResponse(String rawPrice) {}
 
     private BigDecimal parsePrice(String rawText) {
         String cleaned = rawText.replaceAll("[^0-9.,]", "");
